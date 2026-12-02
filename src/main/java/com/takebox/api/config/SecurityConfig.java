@@ -1,6 +1,15 @@
 package com.takebox.api.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.takebox.api.security.CookieTokenResolver;
+import com.takebox.api.security.MaintenanceFilter;
+import com.takebox.api.settings.SettingsService;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import com.takebox.api.security.JsonSecurityHandlers;
 import com.takebox.api.security.SpaCsrfTokenRequestHandler;
 import java.util.List;
@@ -46,7 +55,8 @@ public class SecurityConfig {
     };
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http, JwtDecoder jwtDecoder, JsonSecurityHandlers handlers, AppProperties props) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, JwtDecoder jwtDecoder, JsonSecurityHandlers handlers, AppProperties props,
+            SettingsService settings, ObjectMapper json) throws Exception {
         // o frontend tem de ler este cookie (não é httpOnly); com a API noutro subdomínio, partilha o domínio
         CookieCsrfTokenRepository csrfRepo = CookieCsrfTokenRepository.withHttpOnlyFalse();
         String domain = props.cookies().domain();
@@ -65,12 +75,14 @@ public class SecurityConfig {
                 .anonymous(Customizer.withDefaults())
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/actuator/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/settings/public", "/actuator/health").permitAll()
+                        // primeira barreira; o AdminService confirma na base de dados que a conta continua admin
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
                         .bearerTokenResolver(new CookieTokenResolver())
-                        .jwt(j -> j.decoder(jwtDecoder))
+                        .jwt(j -> j.decoder(jwtDecoder).jwtAuthenticationConverter(SecurityConfig::toAuthentication))
                         .authenticationEntryPoint(handlers.entryPoint())
                         .accessDeniedHandler(handlers.accessDenied()))
                 .exceptionHandling(e -> e
@@ -80,8 +92,17 @@ public class SecurityConfig {
                         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
                         .frameOptions(f -> f.deny())
                         .referrerPolicy(r -> r.policy(ReferrerPolicy.NO_REFERRER))
-                        .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000)));
+                        .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000)))
+                .addFilterAfter(new MaintenanceFilter(settings, json), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** O token passa a uma autenticação com ROLE_USER, e ROLE_ADMIN se tiver "adm": true. */
+    private static AbstractAuthenticationToken toAuthentication(Jwt jwt) {
+        List<GrantedAuthority> authorities = Boolean.TRUE.equals(jwt.getClaimAsBoolean("adm"))
+                ? List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_ADMIN"))
+                : List.of(new SimpleGrantedAuthority("ROLE_USER"));
+        return new JwtAuthenticationToken(jwt, authorities, jwt.getSubject());
     }
 
     @Bean

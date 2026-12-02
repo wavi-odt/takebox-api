@@ -28,7 +28,7 @@ public class AccessTokens {
 
     public record Issued(String value, String jti, Instant expiresAt) {}
 
-    public Issued issue(String userId, String sessionId, long authTime) {
+    public Issued issue(String userId, String sessionId, long authTime, boolean admin) {
         Instant now = clock.instant();
         Instant exp = now.plus(props.jwt().accessTtl());
         String jti = UUID.randomUUID().toString();
@@ -41,6 +41,8 @@ public class AccessTokens {
                 .expiresAt(exp)
                 .claim("sid", sessionId)
                 .claim("auth_time", authTime)
+                // só indica que pode entrar em /admin; a API confirma na base de dados em cada pedido
+                .claim("adm", admin)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String value = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

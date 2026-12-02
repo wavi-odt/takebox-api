@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.takebox.api.TestcontainersConfiguration.CapturingMailer;
 import com.takebox.api.security.AuthCookies;
+import com.takebox.api.settings.AppSettingRepository;
+import com.takebox.api.settings.SettingsService;
 import com.takebox.api.user.domain.UserRepository;
 import jakarta.servlet.http.Cookie;
 import java.util.Arrays;
@@ -44,8 +46,13 @@ class AuthFlowTest {
     @Autowired StringRedisTemplate redis;
     @Autowired CapturingMailer mailer;
 
+    @Autowired AppSettingRepository settingsRepo;
+    @Autowired SettingsService settings;
+
     @BeforeEach
     void clean() {
+        settingsRepo.deleteAll();
+        settings.evict();
         users.deleteAll();
         redis.getConnectionFactory().getConnection().serverCommands().flushAll();
         mailer.sent.clear();

@@ -2,6 +2,8 @@ package com.takebox.api.auth.service;
 
 import com.takebox.api.security.AuthCookies;
 import com.takebox.api.security.TokenRevocations;
+import com.takebox.api.user.domain.User;
+import com.takebox.api.user.domain.UserRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Instant;
@@ -16,8 +18,10 @@ public class Sessions {
     private final TokenRevocations revocations;
     private final AuthCookies cookies;
     private final Clock clock;
+    private final UserRepository users;
 
-    public Sessions(AccessTokens access, RefreshTokens refresh, TokenRevocations revocations, AuthCookies cookies, Clock clock) {
+    public Sessions(AccessTokens access, RefreshTokens refresh, TokenRevocations revocations, AuthCookies cookies, Clock clock, UserRepository users) {
+        this.users = users;
         this.access = access;
         this.refresh = refresh;
         this.revocations = revocations;
@@ -26,17 +30,27 @@ public class Sessions {
     }
 
     /** Sessão nova depois de provar quem é (palavra-passe ou código). */
-    public void open(String userId, HttpServletResponse res) {
-        long authTime = clock.instant().getEpochSecond();
-        RefreshTokens.Issued r = refresh.start(userId, authTime);
-        AccessTokens.Issued a = access.issue(userId, r.sessionId(), authTime);
+    public void open(User user, HttpServletResponse res) {
+        Instant now = clock.instant();
+        long authTime = now.getEpochSecond();
+        RefreshTokens.Issued r = refresh.start(user.getId(), authTime);
+        AccessTokens.Issued a = access.issue(user.getId(), r.sessionId(), authTime, user.isAdmin());
         cookies.write(res, a.value(), r.value());
+        user.markLogin(now);
     }
 
-    /** Troca o refresh por um par novo. Falso se o refresh já não vale. */
+    /**
+     * Troca o refresh por um par novo. Falso se o refresh já não vale, ou se a conta foi apagada
+     * ou suspensa entretanto (nesse caso a sessão também termina).
+     */
     public boolean renew(String refreshToken, HttpServletResponse res) {
         return refresh.rotate(refreshToken).map(rot -> {
-            AccessTokens.Issued a = access.issue(rot.userId(), rot.next().sessionId(), rot.authTime());
+            User u = users.findById(rot.userId()).orElse(null);
+            if (u == null || u.isSuspended()) {
+                refresh.endSession(rot.userId(), rot.next().sessionId());
+                return false;
+            }
+            AccessTokens.Issued a = access.issue(u.getId(), rot.next().sessionId(), rot.authTime(), u.isAdmin());
             cookies.write(res, a.value(), rot.next().value());
             return true;
         }).orElse(false);

@@ -9,3 +9,6 @@ takebox:
     secure: true
   mail:
     mode: test
+  admin:
+    email: admin@takebox.test
+    password: admin-test-password-1

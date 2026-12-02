@@ -42,6 +42,18 @@ public class User {
     @Column(name = "pending_email", length = 254)
     private String pendingEmail;
 
+    @Column(nullable = false)
+    private boolean admin;
+
+    @Column(nullable = false, length = 16)
+    private UserStatus status = UserStatus.ACTIVE;
+
+    @Column(name = "suspended_reason", length = 300)
+    private String suspendedReason;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -70,6 +82,11 @@ public class User {
     public boolean isOnboarded() { return onboarded; }
     public boolean isEmailVerified() { return emailVerified; }
     public String getPendingEmail() { return pendingEmail; }
+    public boolean isAdmin() { return admin; }
+    public UserStatus getStatus() { return status; }
+    public boolean isSuspended() { return status == UserStatus.SUSPENDED; }
+    public String getSuspendedReason() { return suspendedReason; }
+    public Instant getLastLoginAt() { return lastLoginAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -79,6 +96,20 @@ public class User {
     public void setOnboarded(boolean onboarded, Instant now) { this.onboarded = onboarded; touch(now); }
     public void markEmailVerified(Instant now) { this.emailVerified = true; touch(now); }
     public void setPendingEmail(String email, Instant now) { this.pendingEmail = email; touch(now); }
+    public void setAdmin(boolean admin, Instant now) { this.admin = admin; touch(now); }
+    public void markLogin(Instant now) { this.lastLoginAt = now; }
+
+    public void suspend(String reason, Instant now) {
+        this.status = UserStatus.SUSPENDED;
+        this.suspendedReason = reason;
+        touch(now);
+    }
+
+    public void reactivate(Instant now) {
+        this.status = UserStatus.ACTIVE;
+        this.suspendedReason = null;
+        touch(now);
+    }
 
     /** Confirma o email pendente: passa a ser o email da conta. */
     public void applyEmail(String email, Instant now) {

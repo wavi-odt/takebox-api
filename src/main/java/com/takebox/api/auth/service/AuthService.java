@@ -1,7 +1,9 @@
 package com.takebox.api.auth.service;
 
 import com.takebox.api.auth.dto.AuthRequests;
+import com.takebox.api.audit.AuditService;
 import com.takebox.api.common.error.ApiException;
+import com.takebox.api.settings.SettingsService;
 import com.takebox.api.config.AppProperties;
 import com.takebox.api.mail.Mailer;
 import com.takebox.api.user.domain.User;
@@ -40,11 +42,16 @@ public class AuthService {
     private final JwtDecoder jwtDecoder;
     private final AppProperties props;
     private final Clock clock;
+    private final SettingsService settings;
+    private final AuditService audit;
     /** Hash feito no arranque, para gastar o mesmo tempo quando a conta não existe. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, PasswordEncoder passwords, PasswordPolicy policy, Sessions sessions, LoginCodes codes,
-            EmailTokens emailTokens, RateLimiter limiter, Mailer mailer, JwtDecoder jwtDecoder, AppProperties props, Clock clock) {
+            EmailTokens emailTokens, RateLimiter limiter, Mailer mailer, JwtDecoder jwtDecoder, AppProperties props, Clock clock,
+            SettingsService settings, AuditService audit) {
+        this.settings = settings;
+        this.audit = audit;
         this.users = users;
         this.passwords = passwords;
         this.policy = policy;
@@ -62,6 +69,7 @@ public class AuthService {
     @Transactional
     public UserResponse signup(AuthRequests.Signup req, String ip, HttpServletResponse res) {
         limiter.hit("signup-ip", ip, 10, Duration.ofHours(1));
+        if (!settings.get().signupsOpen()) throw ApiException.forbidden("signups_closed");
         String email = Emails.normalize(req.email());
         policy.check(req.password(), email);
         if (users.existsByEmail(email)) throw ApiException.conflict("email_taken");
@@ -75,7 +83,7 @@ public class AuthService {
             throw ApiException.conflict("email_taken");
         }
         mailer.verifyEmail(email, link("/verify-email", emailTokens.create(EmailTokens.Purpose.VERIFY_EMAIL, u.getId(), null)));
-        sessions.open(u.getId(), res);
+        sessions.open(u, res);
         return UserResponse.of(u);
     }
 
@@ -95,10 +103,12 @@ public class AuthService {
         }
         if (!ok) throw ApiException.unauthorized("invalid_credentials");
         User u = found.get();
+        // só depois da palavra-passe certa: não revela a quem não a sabe que a conta existe
+        if (u.isSuspended()) throw ApiException.forbidden("account_suspended");
         limiter.reset("login-email", email);
         // parâmetros do Argon2 subiram desde que este hash foi feito: atualiza-o
         if (passwords.upgradeEncoding(u.getPasswordHash())) u.setPasswordHash(passwords.encode(req.password()), clock.instant());
-        sessions.open(u.getId(), res);
+        sessions.open(u, res);
         return UserResponse.of(u);
     }
 
@@ -117,14 +127,17 @@ public class AuthService {
         String email = Emails.normalize(req.email());
         if (!codes.verify(email, req.code().trim())) throw ApiException.badRequest("invalid_code");
         Instant now = clock.instant();
-        User u = users.findByEmail(email).orElseGet(() -> {
+        Optional<User> existing = users.findByEmail(email);
+        if (existing.isEmpty() && !settings.get().signupsOpen()) throw ApiException.forbidden("signups_closed");
+        if (existing.isPresent() && existing.get().isSuspended()) throw ApiException.forbidden("account_suspended");
+        User u = existing.orElseGet(() -> {
             User n = new User(email, cleanName(req.name(), email), now);
             n.setOnboarded(true, now);
             return users.save(n);
         });
         // o código chegou ao email: o email está confirmado
         if (!u.isEmailVerified()) u.markEmailVerified(now);
-        sessions.open(u.getId(), res);
+        sessions.open(u, res);
         return UserResponse.of(u);
     }
 
@@ -175,6 +188,7 @@ public class AuthService {
         // quem recebeu o link no email provou que é dono do email
         if (!u.isEmailVerified()) u.markEmailVerified(now);
         sessions.closeAll(u.getId());
+        audit.record(new AuditService.Actor(u.getId(), u.getEmail(), ip), "account.password_reset", "user", u.getId(), null);
         mailer.securityNotice(u.getEmail(), "A palavra-passe da tua conta Takebox foi reposta.");
     }
 
@@ -196,6 +210,7 @@ public class AuthService {
         if (users.existsByEmail(next)) throw ApiException.conflict("email_taken");
         String old = u.getEmail();
         u.applyEmail(next, clock.instant());
+        audit.record(new AuditService.Actor(u.getId(), next, null), "account.email_changed", "user", u.getId(), "de " + old);
         mailer.securityNotice(old, "O email da tua conta Takebox mudou para " + next + ".");
     }
 

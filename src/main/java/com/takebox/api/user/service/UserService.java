@@ -1,5 +1,6 @@
 package com.takebox.api.user.service;
 
+import com.takebox.api.audit.AuditService;
 import com.takebox.api.auth.service.EmailTokens;
 import com.takebox.api.auth.service.Emails;
 import com.takebox.api.auth.service.PasswordPolicy;
@@ -43,9 +44,11 @@ public class UserService {
     private final Mailer mailer;
     private final AppProperties props;
     private final Clock clock;
+    private final AuditService audit;
 
     public UserService(UserRepository users, PasswordEncoder passwords, PasswordPolicy policy, Sessions sessions, EmailTokens emailTokens,
-            RateLimiter limiter, Mailer mailer, AppProperties props, Clock clock) {
+            RateLimiter limiter, Mailer mailer, AppProperties props, Clock clock, AuditService audit) {
+        this.audit = audit;
         this.users = users;
         this.passwords = passwords;
         this.policy = policy;
@@ -94,7 +97,8 @@ public class UserService {
         policy.check(req.password(), u.getEmail());
         u.setPasswordHash(passwords.encode(req.password()), clock.instant());
         sessions.closeAll(u.getId());
-        sessions.open(u.getId(), res);
+        sessions.open(u, res);
+        audit.record(new AuditService.Actor(u.getId(), u.getEmail(), null), "account.password_changed", "user", u.getId(), null);
         mailer.securityNotice(u.getEmail(), "A palavra-passe da tua conta Takebox mudou.");
         return UserResponse.of(u);
     }
@@ -135,6 +139,7 @@ public class UserService {
         confirmIdentity(c, u, req == null ? null : req.password());
         users.delete(u);
         sessions.closeAll(u.getId());
+        audit.record(new AuditService.Actor(u.getId(), u.getEmail(), null), "account.deleted", "user", u.getId(), "pela própria pessoa");
         sessions.clearCookies(res);
     }
 

@@ -95,6 +95,23 @@ public class RefreshTokens {
         return owner == null ? Optional.empty() : Optional.of(owner.split("\\|", 2));
     }
 
+    /** Uma sessão aberta: quando entrou (epoch s). */
+    public record SessionInfo(String id, long authTime) {}
+
+    /** As sessões abertas de uma conta (para o admin ver e terminar). */
+    public java.util.List<SessionInfo> list(String userId) {
+        Set<String> ids = redis.opsForSet().members("ru:" + userId);
+        if (ids == null) return java.util.List.of();
+        java.util.List<SessionInfo> out = new java.util.ArrayList<>();
+        for (String id : ids) {
+            String v = redis.opsForValue().get(RS + id);
+            if (v == null) redis.opsForSet().remove("ru:" + userId, id);
+            else out.add(new SessionInfo(id, Long.parseLong(v.split("\\|", 2)[1])));
+        }
+        out.sort(java.util.Comparator.comparingLong(SessionInfo::authTime).reversed());
+        return out;
+    }
+
     public void endSession(String userId, String sessionId) {
         redis.delete(RS + sessionId);
         redis.opsForSet().remove("ru:" + userId, sessionId);

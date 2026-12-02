@@ -82,6 +82,10 @@ takebox:
     secure: ${COOKIE_SECURE:true}
     # ex. .takebox.studio quando a API está em api.takebox.studio; vazio = só o domínio da API
     domain: ${COOKIE_DOMAIN:}
+  # conta de admin criada no arranque, se ainda não existir (ver AdminSeeder)
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
   mail:
     # log: escreve os emails no log (só desenvolvimento). smtp: envia a sério.
     mode: ${MAIL_MODE:smtp}
