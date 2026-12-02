@@ -1,0 +1,88 @@
+# Configuração do Takebox API. Os segredos vêm sempre de variáveis de ambiente (ver .env.example).
+spring:
+  application:
+    name: takebox-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/takebox?useUnicode=true&characterEncoding=utf8&sslMode=PREFERRED}
+    username: ${DB_USER:takebox}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: ${PORT:8080}
+  # atrás de um proxy (Railway, Render, Nginx): o IP do cliente vem de X-Forwarded-For
+  forward-headers-strategy: ${FORWARD_HEADERS:native}
+  error:
+    include-message: never
+    include-stacktrace: never
+    whitelabel:
+      enabled: false
+  tomcat:
+    max-swallow-size: 1MB
+    max-http-form-post-size: 64KB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+takebox:
+  # endereço do frontend (links nos emails) e origens autorizadas para CORS
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
+  jwt:
+    # 32 bytes ou mais, em base64. Gera com: openssl rand -base64 48
+    secret: ${JWT_SECRET}
+    issuer: takebox
+    audience: takebox-web
+    access-ttl: 15m
+    refresh-ttl: 30d
+    # dois pedidos de refresh quase ao mesmo tempo (dois separadores) não contam como roubo
+    refresh-reuse-grace: 10s
+  cookies:
+    # false só em desenvolvimento por http://localhost
+    secure: ${COOKIE_SECURE:true}
+    # ex. .takebox.studio quando a API está em api.takebox.studio; vazio = só o domínio da API
+    domain: ${COOKIE_DOMAIN:}
+  mail:
+    # log: escreve os emails no log (só desenvolvimento). smtp: envia a sério.
+    mode: ${MAIL_MODE:smtp}
+    from: ${MAIL_FROM:Takebox <no-reply@takebox.studio>}

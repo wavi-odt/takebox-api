@@ -1,0 +1,29 @@
+# Base de dados e Redis para desenvolvimento. Só ficam acessíveis neste computador (127.0.0.1).
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: takebox
+      MYSQL_USER: takebox
+      MYSQL_PASSWORD: takebox-dev
+      MYSQL_ROOT_PASSWORD: takebox-root-dev
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--requirepass", "takebox-dev", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+
+volumes:
+  mysql-data:
+  redis-data:

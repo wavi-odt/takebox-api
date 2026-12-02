@@ -1,0 +1,20 @@
+# Perfil de desenvolvimento: corre com SPRING_PROFILES_ACTIVE=dev e o docker-compose.yml.
+spring:
+  datasource:
+    password: ${DB_PASSWORD:takebox-dev}
+  data:
+    redis:
+      password: ${REDIS_PASSWORD:takebox-dev}
+
+takebox:
+  jwt:
+    # só para desenvolvimento; em produção a aplicação não arranca sem JWT_SECRET
+    secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWRvLW5vdC11c2UtaW4tcHJvZHVjdGlvbi0xMjM0NTY3ODkw}
+  cookies:
+    secure: ${COOKIE_SECURE:false}
+  mail:
+    mode: ${MAIL_MODE:log}
+
+logging:
+  level:
+    com.takebox: DEBUG

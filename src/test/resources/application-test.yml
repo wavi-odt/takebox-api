@@ -1,0 +1,11 @@
+takebox:
+  frontend-url: http://localhost:5173
+  allowed-origins: http://localhost:5173
+  jwt:
+    secret: dGVzdC1vbmx5LXNlY3JldC10aGF0LWlzLWxvbmctZW5vdWdoLWZvci1oczI1Ng==
+    # sem folga, para os testes de reutilização do refresh serem determinísticos
+    refresh-reuse-grace: 0s
+  cookies:
+    secure: true
+  mail:
+    mode: test
